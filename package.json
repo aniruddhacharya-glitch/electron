@@ -17,15 +17,15 @@
   "author": "Sentry",
   "license": "CC0-1.0",
   "devDependencies": {
-    "@sentry/webpack-plugin": "^2.22.7",
-    "electron": "^42.3.3",
-    "webpack": "^5.108.4",
-    "webpack-cli": "^7.2.1"
+    "@sentry/webpack-plugin": "^11.28.0",
+    "electron": "^45.8.2",
+    "webpack": "^5.114.1",
+    "webpack-cli": "^7.3.3"
   },
   "dependencies": {
-    "@sentry/cli": "^3.6.0",
-    "@sentry/electron": "^7.15.0",
-    "axios": "^1.18.1",
-    "dotenv": "^17.4.2"
+    "@sentry/cli": "^4.9.0",
+    "@sentry/electron": "^8.5.0",
+    "axios": "^1.22.0",
+    "dotenv": "^18.0.10"
   }
 }

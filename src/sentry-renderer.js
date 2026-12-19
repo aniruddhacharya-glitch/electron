@@ -5,13 +5,13 @@ Sentry.init({
   release: process.env.SENTRY_RELEASE,
   environment: process.env.SENTRY_ENVIRONMENT,
   tracesSampleRate: 1.0,
-  profilesSampleRate: 1.0,
+  profileSessionSampleRate: 1.0,
+  profileLifecycle: 'trace',
   replaysSessionSampleRate: 1.0,
   replaysOnErrorSampleRate: 1.0,
   propagateTraceparent: true,
   tracePropagationTargets: ['localhost', /empower-plant\.com/, /\.run\.app$/],
   debug: true,
-  enableLogs: true,
 
   integrations: [
     Sentry.browserTracingIntegration(),

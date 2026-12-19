@@ -160,20 +160,20 @@ ipcMain.on('online-status-changed', (event, status) => {
 
 ipcMain.on('demo.error', () => {
   Sentry.logger.error('About to throw a demo error in the main process');
-  Sentry.metrics.count('demo.error.triggered', 1, { tags: { errorType: 'unhandledError', process: 'main' } });
+  Sentry.metrics.count('demo.error.triggered', 1, { attributes: { errorType: 'unhandledError', process: 'main' } });
   throw new Error('Error triggered in main process');
 });
 
 ipcMain.on('demo.referenceError', () => {
   Sentry.logger.error('About to throw a ReferenceError in the main process');
-  Sentry.metrics.count('demo.error.triggered', 1, { tags: { errorType: 'referenceError', process: 'main' } });
+  Sentry.metrics.count('demo.error.triggered', 1, { attributes: { errorType: 'referenceError', process: 'main' } });
   // eslint-disable-next-line no-undef
   console.log(undefinedVariable);
 });
 
 ipcMain.on('demo.rangeError', () => {
   Sentry.logger.error('About to throw a RangeError in the main process');
-  Sentry.metrics.count('demo.error.triggered', 1, { tags: { errorType: 'rangeError', process: 'main' } });
+  Sentry.metrics.count('demo.error.triggered', 1, { attributes: { errorType: 'rangeError', process: 'main' } });
   Sentry.setContext('rangeError', { parameter: 0, validRange: '1–100' });
   throw new RangeError('Parameter must be between 1 and 100');
 });

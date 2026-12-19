@@ -51,8 +51,8 @@ Stack frame resolves to `./src/index.js` with original source context, plus link
 
 ## Prerequisites
 
-- Node.js v18+ (tested on v24)
-- An Apple Silicon or Intel Mac (Windows/Linux also supported by Electron)
+- Node.js v20.19+ or v22.12+ (tested on v24)
+- An Apple Silicon or Intel Mac on macOS 13 or later (Windows/Linux also supported by Electron)
 - A Sentry account with an **Electron** project
 
 ---
@@ -91,7 +91,7 @@ The template is documented — the key variables:
 npm run build
 ```
 
-Webpack bundles the renderer into `dist/main.js`, generates a hidden source map, and uploads it to Sentry via `@sentry/webpack-plugin`. See [Renderer source maps](#renderer-source-maps) below for the technical details on how the upload matches `app:///` paths from `@sentry/electron`.
+Webpack bundles the renderer into `dist/main.js`, generates a hidden source map, and uploads it to Sentry with Sentry CLI. See [Renderer source maps](#renderer-source-maps) below for the technical details on how the upload matches `app:///` paths from `@sentry/electron`.
 
 ### 4. (Optional) Upload debug symbols for native crash stack traces
 
@@ -220,8 +220,8 @@ live in the agent's `get_plant_basic_info` tool, at different depths:
 The second is the more realistic of the two: a silently-degraded agent answering from a tool that
 errored is exactly the failure a chat UI cannot show you and a trace can.
 
-### Structured Logging (`enableLogs: true`)
-`consoleLoggingIntegration({ levels: ['log', 'warn', 'error'] })` mirrors every console call into Sentry Logs. `Sentry.logger.*` calls are also captured. The `beforeSendLog` hook attaches the current user's email to every log entry.
+### Structured Logging
+Logs are on by default in `@sentry/electron` v8 (the old `enableLogs` option is gone). `consoleLoggingIntegration({ levels: ['log', 'warn', 'error'] })` mirrors every console call into Sentry Logs. `Sentry.logger.*` calls are also captured. The `beforeSendLog` hook attaches the current user's email to every log entry.
 
 ### Custom Metrics
 15+ metrics instrumented across the app:
@@ -243,7 +243,7 @@ errored is exactly the failure a chat UI cannot show you and a trace can.
 `replayIntegration` runs with `replaysSessionSampleRate: 1.0` and `replaysOnErrorSampleRate: 1.0` — every session is recorded. `networkDetailAllowUrls: [/.*/]` captures full request/response bodies. Elements marked `class="sentry-unmask"` (cart nav label, checkout email input) are captured un-blurred; everything else is masked.
 
 ### Browser Profiling
-`browserProfilingIntegration` runs with `profilesSampleRate: 1.0`. The main process injects `Document-Policy: js-profiling` via `session.defaultSession.webRequest.onHeadersReceived` — required to enable the JS Self-Profiling API in Electron's renderer (equivalent to the `serve.json` header used by the React app).
+`browserProfilingIntegration` runs with `profileSessionSampleRate: 1.0` and `profileLifecycle: 'trace'`, so every session is profiled while a span is active. The main process injects `Document-Policy: js-profiling` via `session.defaultSession.webRequest.onHeadersReceived` — required to enable the JS Self-Profiling API in Electron's renderer (equivalent to the `serve.json` header used by the React app).
 
 ### Element Timing
 `elementTimingIntegration` captures LCP-style element render timings for elements with `elementtiming` attributes. Data lands under **Insights → Frontend → Web Vitals**.
@@ -267,12 +267,12 @@ On renderer startup, a random `customerType` (`small-plan`, `medium-plan`, `larg
 Renderer stack frames arrive at Sentry as `app:///dist/main.js` — `@sentry/electron`'s `normalizePathsIntegration` rewrites every `file:///abs/path/to/project/...` filename to `app:///...` before sending events. Source maps must be uploaded under a matching URL prefix or Sentry can't resolve frames back to `src/index.js`.
 
 **Config**:
-- `@sentry/webpack-plugin` **pinned at v2.23.1** — v5's debug ID injection captures raw `file://` paths, which the SDK then rewrites to `app:///`, breaking the lookup. Do not bump this package until `@sentry/electron` ships renderer-side debug ID support.
-- Debug ID injection explicitly disabled (`sourcemaps: { disable: true }`).
-- Legacy release-based upload via `release.uploadLegacySourcemaps` with `urlPrefix: 'app:///dist/'`.
+- Debug IDs are not used. They are keyed by the raw `file://` path, which the SDK rewrites to `app:///`, so the lookup never matches.
+- `@sentry/webpack-plugin` creates the release, with debug ID injection and upload off (`sourcemaps: { upload: false, injectDebugIds: false }`).
+- A small `UploadSourceMapsPlugin` in the same file then runs `sentry sourcemap upload` on `dist/` with `--release`, `--url-prefix app:///dist/` and `--no-rewrite`. Without `--no-rewrite`, Sentry CLI v4 injects debug IDs into the built files. (The plugin's own `release.uploadLegacySourcemaps` option does the same rewrite and is removed in v12.)
 - `require('dotenv').config()` at the top of `webpack.config.js` so `SENTRY_AUTH_TOKEN` is available to the plugin at build time.
 
-Full config is in `webpack.config.js` (~30 lines).
+Full config is in `webpack.config.js`.
 
 ---
 
@@ -280,13 +280,13 @@ Full config is in `webpack.config.js` (~30 lines).
 
 | Package | Version | Purpose |
 |---|---|---|
-| `@sentry/electron` | ^7.15.0 | Sentry SDK (main + renderer) |
-| `@sentry/cli` | ^3.6.0 | Debug symbol + source map upload CLI |
-| `axios` | ^1.18.1 | HTTP client for offline event replay |
-| `dotenv` | ^17.4.2 | Loads `.env` at runtime (main process) and build time (webpack config) |
-| `electron` | ^42.3.3 | App runtime |
-| `@sentry/webpack-plugin` | **2.23.1 (pinned)** | Source map upload at build time — see [Renderer source maps](#renderer-source-maps) for why we're on v2 |
-| `webpack` / `webpack-cli` | ^5.108.4 / ^7.2.1 | Renderer bundle + source map generation |
+| `@sentry/electron` | ^8.5.0 | Sentry SDK (main + renderer) |
+| `@sentry/cli` | ^4.9.0 | Source map upload CLI (run from `webpack.config.js`) |
+| `axios` | ^1.22.0 | HTTP client for offline event replay |
+| `dotenv` | ^18.0.10 | Loads `.env` at runtime (main process) and build time (webpack config) |
+| `electron` | ^45.8.2 | App runtime |
+| `@sentry/webpack-plugin` | ^11.28.0 | Release creation at build time — see [Renderer source maps](#renderer-source-maps) |
+| `webpack` / `webpack-cli` | ^5.114.1 / ^7.3.3 | Renderer bundle + source map generation |
 
 ---
 

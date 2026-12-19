@@ -7,7 +7,6 @@ Sentry.init({
   environment: process.env.SENTRY_ENVIRONMENT,
   tracesSampleRate: 1.0,
   debug: true,
-  enableLogs: true,
 
   integrations: [
     Sentry.consoleLoggingIntegration({ levels: ['log', 'warn', 'error'] }),

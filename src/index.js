@@ -136,7 +136,7 @@ function renderProducts() {
       ]);
 
       const loadDuration = Date.now() - t0;
-      Sentry.metrics.distribution('request.duration', loadDuration, { unit: 'millisecond', tags: { endpoint: '/products' } });
+      Sentry.metrics.distribution('request.duration', loadDuration, { unit: 'millisecond', attributes: { endpoint: '/products' } });
       Sentry.metrics.distribution('products.load_duration', loadDuration, { unit: 'millisecond' });
 
       if (!productsRes.ok) {
@@ -338,7 +338,7 @@ function applyPromoCode() {
         body: JSON.stringify({ value: input.value }),
       });
       const data = await res.json();
-      Sentry.metrics.distribution('request.duration', 0, { unit: 'millisecond', tags: { endpoint: '/apply-promo-code' } });
+      Sentry.metrics.distribution('request.duration', 0, { unit: 'millisecond', attributes: { endpoint: '/apply-promo-code' } });
 
       if (res.ok && data.success) {
         const { percent_discount, max_dollar_savings } = data.promo_code;
@@ -378,7 +378,7 @@ function notAFunctionError() {
   const onlineStatus = navigator.onLine ? 'online' : 'offline';
   Sentry.getCurrentScope().setTag('onlineStatus', onlineStatus);
   Sentry.logger.info('notAFunctionError triggered', { onlineStatus });
-  Sentry.metrics.count('demo.error.triggered', 1, { tags: { errorType: 'typeError' } });
+  Sentry.metrics.count('demo.error.triggered', 1, { attributes: { errorType: 'typeError' } });
   var someArray = [{ func: function() {} }];
   someArray[1].func();
 }
@@ -387,7 +387,7 @@ function referenceError() {
   const onlineStatus = navigator.onLine ? 'online' : 'offline';
   Sentry.getCurrentScope().setTag('onlineStatus', onlineStatus);
   Sentry.logger.info('referenceError triggered', { onlineStatus });
-  Sentry.metrics.count('demo.error.triggered', 1, { tags: { errorType: 'referenceError' } });
+  Sentry.metrics.count('demo.error.triggered', 1, { attributes: { errorType: 'referenceError' } });
   console.log(undefinedVariable); // eslint-disable-line no-undef
 }
 
@@ -395,7 +395,7 @@ function rangeError() {
   const onlineStatus = navigator.onLine ? 'online' : 'offline';
   Sentry.getCurrentScope().setTag('onlineStatus', onlineStatus);
   Sentry.logger.info('rangeError triggered', { onlineStatus });
-  Sentry.metrics.count('demo.error.triggered', 1, { tags: { errorType: 'rangeError' } });
+  Sentry.metrics.count('demo.error.triggered', 1, { attributes: { errorType: 'rangeError' } });
   Sentry.setContext('rangeError', { parameter: 0, validRange: '1–100' });
   throw new RangeError('Parameter must be between 1 and 100');
 }
@@ -404,7 +404,7 @@ function syntaxError() {
   const onlineStatus = navigator.onLine ? 'online' : 'offline';
   Sentry.getCurrentScope().setTag('onlineStatus', onlineStatus);
   Sentry.logger.info('syntaxError triggered', { onlineStatus });
-  Sentry.metrics.count('demo.error.triggered', 1, { tags: { errorType: 'syntaxError' } });
+  Sentry.metrics.count('demo.error.triggered', 1, { attributes: { errorType: 'syntaxError' } });
   eval('foo bar'); // eslint-disable-line no-eval
 }
 
@@ -415,13 +415,13 @@ function rangeErrorMain()     { Sentry.logger.info('RangeError — main');      
 
 function errorRenderer() {
   Sentry.logger.error('Unhandled error — renderer');
-  Sentry.metrics.count('demo.error.triggered', 1, { tags: { errorType: 'rendererError' } });
+  Sentry.metrics.count('demo.error.triggered', 1, { attributes: { errorType: 'rendererError' } });
   throw new Error('Error in renderer process');
 }
 
 function addToCartJsError() {
   Sentry.logger.info('addToCartJsError triggered');
-  Sentry.metrics.count('demo.error.triggered', 1, { tags: { errorType: 'addToCartError' } });
+  Sentry.metrics.count('demo.error.triggered', 1, { attributes: { errorType: 'addToCartError' } });
   let inventory = undefined;
   const stock = inventory[0]; // TypeError: Cannot read properties of undefined
   return stock;
@@ -436,7 +436,7 @@ function slowOperation() {
     while (Date.now() < end) {}
     const duration = Date.now() - start;
     Sentry.logger.info('Slow renderer task completed');
-    Sentry.metrics.distribution('demo.task.duration', duration, { unit: 'millisecond', tags: { task: 'slow_renderer_task' } });
+    Sentry.metrics.distribution('demo.task.duration', duration, { unit: 'millisecond', attributes: { task: 'slow_renderer_task' } });
   });
 }
 
