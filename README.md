@@ -27,8 +27,11 @@ An Electron demo app styled as the Empower Plant e-commerce store, built to show
 ### Errors — Sentry demo cards
 ![Errors page](screenshots/07-errors.png)
 
-### AI Chat widget
-![AI chat widget](screenshots/08-ai-chat.png)
+### AI agent
+![AI agent](screenshots/13-agent-full-view.png)
+
+### AI agent — orders
+![AI agent orders](screenshots/08-ai-chat.png)
 
 ### Footer
 ![Footer](screenshots/09-footer.png)
@@ -80,7 +83,7 @@ The template is documented — the key variables:
 | `SENTRY_RELEASE` | Unique per build (e.g. `empower-plant-electron@1.0.0`). Ties events to their source maps. |
 | `SENTRY_ENVIRONMENT` | `development` / `staging` / `production`. |
 | `BACKEND_URL` | Any hosted Empower backend or a local instance. Default: `https://flask.empower-plant.com`. See `.env.example` for other language variants. |
-| `AGENT_URL` | AI agent service used by the in-app chat widget. |
+| `AGENT_URL` | AI agent service behind the in-app chat widget (`/api/v1/chat`). |
 
 ### 3. Build the renderer + upload source maps
 
@@ -115,6 +118,7 @@ npm start
 | `main.js` | Main | App lifecycle, BrowserWindow, IPC handlers, offline event replay |
 | `sentry.js` | Main | Sentry init for the main process (`@sentry/electron/main`) |
 | `src/index.js` | Renderer | Products / cart / checkout / AI chat widget logic, error & performance demo functions, custom metrics, scope setup |
+| `src/sseStream.js` | Renderer | Server-Sent Events reader over `fetch` + `ReadableStream`, used by the chat widget |
 | `src/sentry-renderer.js` | Renderer | Sentry init for the renderer (`@sentry/electron/renderer`) |
 | `src/index.html` | Renderer | Empower Plant UI — nav, hero, product card grid, footer |
 | `src/styles.css` | Renderer | Full Empower Plant design system (Playfair Display + Poppins) |
@@ -160,10 +164,61 @@ Pageload and navigation transactions are captured automatically by `browserTraci
 `tracePropagationTargets` is set to `['localhost', /empower-plant\.com/, /\.run\.app$/]`. Every fetch to the Empower backends injects `sentry-trace` and `baggage` headers, so a single trace spans the Electron renderer → backend transaction in Sentry.
 
 ### AI Chat Widget
-Bottom-right floating chat button opens a widget that talks to `AGENT_URL`. Fully instrumented:
-- `chat.open`, `chat.conversation_started`, `chat.message_sent` counters
-- Each `sendChatMessage` call is wrapped in a Sentry span
-- Trace headers are propagated to the agent service so end-to-end traces span the renderer → agent
+A streaming conversation with the Empower Plant agent, on a page of its own reached from **Ask our
+plant agent** on the hero. Matches the React app as of `sentry-demos/empower@53a2483b`, which dropped
+the floating popup in favour of this page only. The session starts when the page opens and ends when
+it is left by any route (rail, nav link, or 120s of inactivity).
+
+The widget POSTs to `AGENT_URL/api/v1/chat` and consumes the reply as Server-Sent Events
+(`src/sseStream.js` — `fetch` + `ReadableStream`, not `EventSource`, which cannot POST or set the
+required `x-conversation-id` header). The agent orchestrates three specialists and streams back:
+
+| event | renders as |
+| --- | --- |
+| `status` | "Plant Agent · Checking the catalogue…" ticker |
+| `token` | assistant prose, appended to one bubble |
+| `message_end` | closes that bubble and badges it with the agent that wrote it |
+| `agent_end` | retires a ticker for a specialist that was refused (`ran: false`) |
+| `widget` | product list / cart / checkout / promo / confirmation / orders / order / policy / error card |
+| `pills` | suggestion chips, ids `chat-pill-*` |
+| `done`, `error` | ends the turn |
+
+Suggestion pills drive a reproducible demo path — *Show me plants under $200 → Add one of each →
+Checkout → Apply Coupon → Purchase* — but the input is always live and the conversation is a real
+LLM loop over whatever you type. The coupon and purchase steps are seeded to fail and deliberately
+show the backend's own wording (410 "Provided coupon code has expired.", 500 on purchase).
+
+The two empty-state starters each open one of the agent's silent failure scenarios — failures the chat
+cannot show you and a trace can:
+
+| Starter | Scenario | Where it shows in Sentry |
+| --- | --- | --- |
+| *Show my recent orders* → **Cancel order #445** | **Ghost cancel.** The refund to the payment provider times out and Flask answers 500, but `cancel_order` treats anything but 404/409 as success. The agent says the order is being cancelled; the order card still reads *Cancel requested*. | The tool span stays green; the 500 is on the Flask span and in the agent's logs, tagged `order.id`. |
+| *What is your return policy?* | **Context snowball.** `search_policies` ignores the query and returns the whole ~160KB help-centre export, which lands in the orchestrator's next LLM call. The answer is right and nothing errors. | Input tokens on that one `gen_ai.chat` span, with `policy.pages` / `policy.bytes` on the tool span above it. |
+
+Instrumentation:
+- `AI Agent Chat Session` root transaction per session, in its own trace
+- One `chat.turn` span per turn, carrying `chat.message`, `chat.tool.*`, `chat.agent.*`, `chat.turn.error`
+- `chat.open`, `chat.conversation_started`, `chat.message_sent`, `chat.cart.add` counters
+- `Sentry.setConversationId` ties the turns of one conversation together
+- Trace headers propagate to the agent, so one trace spans renderer → agent → Flask
+
+The **AI Agent — Tool Failures** cards on the Errors page arm the agent's two plant-lookup failures
+for the next turn (the equivalent of `?agent_advice_error` / `?agent_info_error` in the React app,
+which Electron has no address bar for). Arming is one-shot: the flag rides along as a query param on
+the next `POST /api/v1/chat` and is cleared as the URL is built. The tool only runs if the message
+routes to its agent, so each card names a prompt that gets there.
+
+The two behave differently, and that difference is the interesting part rather than a bug. Both flags
+live in the agent's `get_plant_basic_info` tool, at different depths:
+
+| Card | Flag | What happens |
+|---|---|---|
+| Rubber Plant | `validate_plant_advice` | Raised in `_invoke_plant_advice` above its own `try`, so it escapes the tool and fails the turn — an error card in the chat, and the exception in Sentry. |
+| Peace Lily | `validate_plant_info` | Raised inside `get_plant_basic_info`, which that `try` wraps, so it returns to the model as a string and the model answers around it. The chat looks healthy; only the trace shows the failed tool call. |
+
+The second is the more realistic of the two: a silently-degraded agent answering from a tool that
+errored is exactly the failure a chat UI cannot show you and a trace can.
 
 ### Structured Logging (`enableLogs: true`)
 `consoleLoggingIntegration({ levels: ['log', 'warn', 'error'] })` mirrors every console call into Sentry Logs. `Sentry.logger.*` calls are also captured. The `beforeSendLog` hook attaches the current user's email to every log entry.
@@ -179,7 +234,7 @@ Bottom-right floating chat button opens a widget that talks to `AGENT_URL`. Full
 | `checkout_submit.num_items` / `.order_total` | distribution | Checkout submission |
 | `checkout_submit.status` | gauge | Checkout submission |
 | `products.load_duration`, `request.duration` | distribution | Products page pageload |
-| `chat.open`, `chat.message_sent`, `chat.conversation_started` | counter | AI chat widget |
+| `chat.open`, `chat.message_sent`, `chat.conversation_started`, `chat.cart.add` | counter | AI chat widget |
 | `demo.error.triggered` | counter | Every error demo button |
 | `demo.task.duration` | distribution | Bonsai Tree slow span |
 | `demo.nplusone.triggered` / `.items_fetched` | counter / gauge | Ivy Vine N+1 |
